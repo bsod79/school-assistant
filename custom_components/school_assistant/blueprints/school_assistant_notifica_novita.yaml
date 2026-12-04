@@ -1,0 +1,84 @@
+# school_assistant:aggiornamento-automatico
+# (togli la riga qui sopra se modifichi questo file: School Assistant non lo sovrascriverà più)
+blueprint:
+  name: School Assistant — Notifica novità dal registro
+  description: >-
+    Invia una notifica quando nel registro compare qualcosa di nuovo (compiti, voti, assenze,
+    note, comunicazioni, promemoria). Funziona con qualsiasi servizio di notifica: Telegram,
+    app di Home Assistant, mail…
+  domain: automation
+  source_url: https://github.com/bsod79/school-assistant/blob/main/custom_components/school_assistant/blueprints/school_assistant_notifica_novita.yaml
+  input:
+    eventi:
+      name: Novità da notificare
+      default:
+        - school_assistant_nuovo_compito
+        - school_assistant_nuovo_voto
+        - school_assistant_nuova_comunicazione
+      selector:
+        select:
+          multiple: true
+          options:
+            - label: Compiti
+              value: school_assistant_nuovo_compito
+            - label: Voti
+              value: school_assistant_nuovo_voto
+            - label: Assenze e ritardi
+              value: school_assistant_nuova_assenza
+            - label: Note
+              value: school_assistant_nuova_nota
+            - label: Comunicazioni della scuola
+              value: school_assistant_nuova_comunicazione
+            - label: Promemoria dei docenti
+              value: school_assistant_nuovo_promemoria
+    alunni:
+      name: Figli
+      description: Vuoto = tutti.
+      default: []
+      selector:
+        device:
+          multiple: true
+          filter:
+            integration: school_assistant
+    soglia_voti:
+      name: Notifica i voti solo sotto questa soglia
+      description: 0 = tutti i voti.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 10
+          step: 0.25
+          mode: box
+    servizio_notifica:
+      name: Servizio di notifica
+      description: Es. notify.telegram, notify.mobile_app_telefono, notify.smtp
+      default: notify.notify
+      selector:
+        text: {}
+
+mode: queued
+max: 20
+
+variables:
+  alunni: !input alunni
+  soglia_voti: !input soglia_voti
+  servizio_notifica: !input servizio_notifica
+
+triggers:
+  - trigger: event
+    event_type: !input eventi
+
+conditions:
+  - condition: template
+    value_template: "{{ alunni | count == 0 or trigger.event.data.device_id in alunni }}"
+  - condition: template
+    value_template: >-
+      {{ trigger.event.event_type != 'school_assistant_nuovo_voto' or soglia_voti | float(0) == 0
+         or (trigger.event.data.numero is number and trigger.event.data.numero < soglia_voti | float(0)) }}
+
+actions:
+  - action: "{{ servizio_notifica }}"
+    data:
+      title: "{{ trigger.event.data.titolo }}"
+      message: "{{ trigger.event.data.messaggio }}"

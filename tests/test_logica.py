@@ -5,14 +5,15 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from custom_components.compitapp.archivio import Archivio
-from custom_components.compitapp.modelli import (Alunno, Compito, Comunicazione, Lezione,
+from custom_components.school_assistant.archivio import Archivio
+from custom_components.school_assistant.modelli import (Alunno, Compito, Comunicazione, Lezione,
                                                  Snapshot, Voto, parse_voto)
-from custom_components.compitapp.orario import ricostruisci_orario
-from custom_components.compitapp.providers.argo import alunno_da_profilo, analizza_dashboard
-from custom_components.compitapp.providers.classeviva import (_dividi_nome, analizza_classeviva,
+from custom_components.school_assistant.orario import ricostruisci_orario
+from custom_components.school_assistant.providers.argo import (alunno_da_profilo, analizza_dashboard,
+                                                        prossimo_indirizzo)
+from custom_components.school_assistant.providers.classeviva import (_dividi_nome, analizza_classeviva,
                                                               id_numerico)
-from custom_components.compitapp.testo import riepilogo_compiti
+from custom_components.school_assistant.testo import riepilogo_compiti
 
 ALUNNO = Alunno(id="A1", nome="Marco", cognome="Rossi")
 ADESSO = datetime(2026, 12, 3, 18, 0)
@@ -223,3 +224,15 @@ def test_classeviva_utilita():
     assert id_numerico("S1234567X") == "1234567"
     assert _dividi_nome("ROSSI MARCO") == ("Marco", "Rossi")
     assert _dividi_nome("") == ("Studente", "")
+
+
+@pytest.mark.parametrize(("pagina", "atteso"), [
+    ('<a href="it.argosoft.didup.famiglia.new://login-callback?code=X1&amp;state=S">Continua</a>',
+     "it.argosoft.didup.famiglia.new://login-callback?code=X1&state=S"),
+    ('<meta http-equiv="refresh" content="0; url=/auth/sso/fine?x=1">', "https://www.portaleargo.it/auth/sso/fine?x=1"),
+    ("<script>window.location.replace('https:\\/\\/www.portaleargo.it\\/ok')</script>", "https://www.portaleargo.it/ok"),
+    ('<a href="/privacy">Privacy</a><a href="/auth/sso/avanti">Prosegui</a>', "https://www.portaleargo.it/auth/sso/avanti"),
+    ("<p>Nessun link</p>", None),
+])
+def test_argo_pagina_intermedia(pagina, atteso):
+    assert prossimo_indirizzo(pagina, "https://www.portaleargo.it/auth/sso/login") == atteso

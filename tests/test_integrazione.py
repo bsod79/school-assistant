@@ -14,12 +14,12 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_capture_events
 
-from custom_components.compitapp.const import DOMAIN
-from custom_components.compitapp.modelli import (Alunno, Compito, Comunicazione, Lezione,
+from custom_components.school_assistant.const import DOMAIN
+from custom_components.school_assistant.modelli import (Alunno, Compito, Comunicazione, Lezione,
                                                  Promemoria, Snapshot, Voto)
-from custom_components.compitapp.providers import ErroreAutenticazione, ErroreConnessione
+from custom_components.school_assistant.providers import ErroreAutenticazione, ErroreConnessione
 
-ARGO = "custom_components.compitapp.providers.argo.ArgoProvider"
+ARGO = "custom_components.school_assistant.providers.argo.ArgoProvider"
 MARCO = Alunno(id="SG1:777", nome="Marco", cognome="Rossi", classe="2B", scuola="IC Verdi")
 GIULIA = Alunno(id="SG1:778", nome="Giulia", cognome="Rossi", classe="5A", scuola="IC Verdi")
 CREDENZIALI = {"provider": "argo", "codice_scuola": "SG1", "username": "genitore", "password": "segreta"}
@@ -99,7 +99,7 @@ async def test_config_flow(hass: HomeAssistant, registro) -> None:
 @pytest.mark.parametrize(("errore", "chiave"), [
     (ErroreAutenticazione("no"), "invalid_auth"), (ErroreConnessione("giù"), "cannot_connect")])
 async def test_config_flow_errori(hass: HomeAssistant, errore, chiave) -> None:
-    with patch("custom_components.compitapp.providers.classeviva.ClasseVivaProvider.login",
+    with patch("custom_components.school_assistant.providers.classeviva.ClasseVivaProvider.login",
                AsyncMock(side_effect=errore)):
         r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
         r = await hass.config_entries.flow.async_configure(r["flow_id"], {"provider": "classeviva"})
@@ -124,7 +124,7 @@ async def test_entita(hass: HomeAssistant, registro) -> None:
     assert hass.states.get(_entita(hass, entry, "sensor", "compiti_domani", GIULIA)).state == "0"
 
     registro_attr = hass.states.get(_entita(hass, entry, "sensor", "registro")).attributes
-    assert registro_attr["compitapp_card"] is True
+    assert registro_attr["school_assistant_card"] is True
     assert registro_attr["todo_entity"] == _entita(hass, entry, "todo", "compiti")
     assert registro_attr["alunno"]["classe"] == "2B"
     assert registro_attr["orario"][0]["materia"] == "Matematica"
@@ -141,7 +141,7 @@ async def test_entita(hass: HomeAssistant, registro) -> None:
     assert len(titoli) == 3 and any("Portare il flauto" in t for t in titoli)
 
     # I blueprint vengono installati nella configurazione
-    assert os.path.exists(hass.config.path("blueprints", "automation", DOMAIN, "compitapp_mail_compiti.yaml"))
+    assert os.path.exists(hass.config.path("blueprints", "automation", DOMAIN, "school_assistant_mail_compiti.yaml"))
 
 
 async def test_compito_fatto(hass: HomeAssistant, registro) -> None:
@@ -163,8 +163,8 @@ async def test_compito_fatto(hass: HomeAssistant, registro) -> None:
 
 async def test_eventi_novita(hass: HomeAssistant, registro) -> None:
     entry = await _configura(hass)
-    voti = async_capture_events(hass, "compitapp_nuovo_voto")
-    compiti = async_capture_events(hass, "compitapp_nuovo_compito")
+    voti = async_capture_events(hass, "school_assistant_nuovo_voto")
+    compiti = async_capture_events(hass, "school_assistant_nuovo_compito")
 
     oggi = dt_util.now().date()
     registro.dati[MARCO.id].voti.append(Voto(data=oggi, materia="Storia", valore="9", numero=9.0))
@@ -243,11 +243,11 @@ async def test_blueprint_mail(hass: HomeAssistant, registro) -> None:
     chiamate = async_mock_service(hass, "notify", "prova")
     assert await async_setup_component(hass, "automation", {"automation": [
         {"id": "mail", "alias": "Mail compiti", "use_blueprint": {
-            "path": f"{DOMAIN}/compitapp_mail_compiti.yaml",
+            "path": f"{DOMAIN}/school_assistant_mail_compiti.yaml",
             "input": {"servizio_notifica": "notify.prova", "destinatari": "a@b.it, c@d.it"}}},
         {"id": "novita", "alias": "Novità", "use_blueprint": {
-            "path": f"{DOMAIN}/compitapp_notifica_novita.yaml",
-            "input": {"servizio_notifica": "notify.prova", "eventi": ["compitapp_nuovo_voto"], "soglia_voti": 6}}},
+            "path": f"{DOMAIN}/school_assistant_notifica_novita.yaml",
+            "input": {"servizio_notifica": "notify.prova", "eventi": ["school_assistant_nuovo_voto"], "soglia_voti": 6}}},
     ]})
     await hass.async_block_till_done()
 
