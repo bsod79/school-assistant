@@ -75,6 +75,7 @@
       "compiti_oggi": { "name": "Homework today" },
       "compiti_domani": { "name": "Homework tomorrow" },
       "compiti_prossimi": { "name": "Upcoming homework" },
+      "prossima_verifica": { "name": "Next test" },
       "media_voti": { "name": "Grade average" },
       "ultimo_voto": { "name": "Last grade" },
       "assenze": { "name": "Absences" },

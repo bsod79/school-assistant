@@ -75,6 +75,7 @@
       "compiti_oggi": { "name": "Compiti oggi" },
       "compiti_domani": { "name": "Compiti domani" },
       "compiti_prossimi": { "name": "Compiti prossimi giorni" },
+      "prossima_verifica": { "name": "Prossima verifica" },
       "media_voti": { "name": "Media voti" },
       "ultimo_voto": { "name": "Ultimo voto" },
       "assenze": { "name": "Assenze" },

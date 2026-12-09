@@ -16,7 +16,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 
 from custom_components.school_assistant.const import DOMAIN
 from custom_components.school_assistant.modelli import (Alunno, Compito, Comunicazione, Lezione,
-                                                 Promemoria, Snapshot, Voto)
+                                                 Promemoria, Snapshot, Verifica, Voto)
 from custom_components.school_assistant.providers import ErroreAutenticazione, ErroreConnessione
 
 ARGO = "custom_components.school_assistant.providers.argo.ArgoProvider"
@@ -39,10 +39,10 @@ class Registro:
                 voti=[Voto(data=oggi - timedelta(days=3), materia="Matematica", valore="8", numero=8.0),
                       Voto(data=oggi - timedelta(days=1), materia="Italiano", valore="5½", numero=5.5)],
                 comunicazioni=[Comunicazione(data=oggi, titolo="Uscita didattica", letta=False, uid="bac:1")],
-                promemoria=[Promemoria(data=domani, testo="Portare il flauto"),
-                            Promemoria(data=domani, testo="Verifica sulle frazioni", materia="Matematica",
-                                       verifica=True)],
-                lezioni=[Lezione(data=oggi - timedelta(days=7 * s), ora=1, materia="MATEMATICA") for s in range(3)],
+                verifiche=[Verifica(data=domani, testo="Verifica sulle frazioni", docente="Neri Anna")],
+                promemoria=[Promemoria(data=domani, testo="Portare il flauto")],
+                lezioni=[Lezione(data=oggi - timedelta(days=7 * s), ora=1, materia="MATEMATICA", docente="Neri Anna")
+                         for s in range(3)],
             ),
             GIULIA.id: Snapshot(alunno=GIULIA),
         }
@@ -121,7 +121,7 @@ async def test_entita(hass: HomeAssistant, registro) -> None:
     assert [x["testo"] for x in st.attributes["verifiche"]] == ["Verifica sulle frazioni"]
     assert [x["testo"] for x in st.attributes["promemoria"]] == ["Portare il flauto"]
     assert "Es. 1-5 pag. 30" in st.attributes["testo"]
-    assert "🎯 Verifica · Matematica\nVerifica sulle frazioni" in st.attributes["testo"]
+    assert "🎯 Verifica · MATEMATICA\nVerifica sulle frazioni" in st.attributes["testo"]
     assert "📌 Promemoria\nPortare il flauto" in st.attributes["testo"]
 
     assert hass.states.get(_entita(hass, entry, "sensor", "media_voti")).state == "6.75"
@@ -145,7 +145,14 @@ async def test_entita(hass: HomeAssistant, registro) -> None:
         target={"entity_id": cal}, blocking=True, return_response=True)
     titoli = [e["summary"] for e in risposta[cal]["events"]]
     assert len(titoli) == 4 and any("Portare il flauto" in t for t in titoli)
-    assert "🎯 Matematica: Verifica sulle frazioni" in titoli
+    assert "🎯 MATEMATICA: Verifica sulle frazioni" in titoli
+
+    # Prossima verifica: domani, con la materia ricavata dalle lezioni della docente
+    st = hass.states.get(_entita(hass, entry, "sensor", "prossima_verifica"))
+    assert st.state == domani
+    assert (st.attributes["materia"], st.attributes["giorni_mancanti"]) == ("MATEMATICA", 1)
+    assert hass.states.get(_entita(hass, entry, "sensor", "prossima_verifica", GIULIA)).state == "unknown"
+    assert registro_attr["verifiche"][0]["materia"] == "MATEMATICA" 
 
     # I blueprint vengono installati nella configurazione
     assert os.path.exists(hass.config.path("blueprints", "automation", DOMAIN, "school_assistant_mail_compiti.yaml"))
@@ -172,14 +179,19 @@ async def test_eventi_novita(hass: HomeAssistant, registro) -> None:
     entry = await _configura(hass)
     voti = async_capture_events(hass, "school_assistant_nuovo_voto")
     compiti = async_capture_events(hass, "school_assistant_nuovo_compito")
+    verifiche = async_capture_events(hass, "school_assistant_nuova_verifica")
 
     oggi = dt_util.now().date()
     registro.dati[MARCO.id].voti.append(Voto(data=oggi, materia="Storia", valore="9", numero=9.0))
     registro.dati[MARCO.id].compiti.append(Compito(data=oggi + timedelta(days=2), materia="Storia", testo="Cap. 4"))
+    registro.dati[MARCO.id].verifiche.append(
+        Verifica(data=oggi + timedelta(days=3), testo="Verifica sulle equazioni", docente="Neri Anna"))
     await hass.services.async_call(DOMAIN, "aggiorna", {}, blocking=True)
     await hass.async_block_till_done()
 
-    assert len(voti) == 1 and len(compiti) == 1
+    assert len(voti) == 1 and len(compiti) == 1 and len(verifiche) == 1
+    assert verifiche[0].data["titolo"] == "🎯 Verifica per Marco"
+    assert verifiche[0].data["materia"] == "MATEMATICA"   # dalla docente
     dati = voti[0].data
     assert (dati["materia"], dati["valore"], dati["alunno"]) == ("Storia", "9", "Marco")
     assert dati["device_id"] and "Storia: 9" in dati["messaggio"]
@@ -191,7 +203,8 @@ async def test_servizio_riepilogo(hass: HomeAssistant, registro) -> None:
     r = await hass.services.async_call(DOMAIN, "riepilogo", {"periodo": "domani"},
                                        blocking=True, return_response=True)
     assert r["numero"] == 4   # due compiti, una verifica e un promemoria
-    assert [p["verifica"] for p in r["alunni"][0]["promemoria"]] == [False, True]
+    assert [v["testo"] for v in r["alunni"][0]["verifiche"]] == ["Verifica sulle frazioni"]
+    assert [p["testo"] for p in r["alunni"][0]["promemoria"]] == ["Portare il flauto"]
     assert "Verifica sulle frazioni" in r["html"]
     assert [a["alunno"] for a in r["alunni"]] == ["Marco", "Giulia"]
     assert "Compiti di Marco per domani" in r["testo"] and "Nessun compito" in r["testo"]
@@ -288,6 +301,6 @@ async def test_diagnostica(hass: HomeAssistant, registro) -> None:
     testo = str(diag)
     assert "segreta" not in testo and "genitore" not in testo and "Rossi" not in testo
     marco = diag["alunni"][0]
-    assert marco["conteggi"]["compiti"] == 2 and marco["conteggi"]["promemoria"] == 2
-    assert [p["verifica"] for p in marco["promemoria_prossimi_14_giorni"]] == [False, True]
+    assert (marco["conteggi"]["compiti"], marco["conteggi"]["verifiche"], marco["conteggi"]["promemoria"]) == (2, 1, 1)
+    assert [v["testo"] for v in marco["verifiche_prossimi_14_giorni"]] == ["Verifica sulle frazioni"]
     assert marco["ultima_risposta_registro"]["agenda_prossimi_14_giorni"][0]["codice"] == "AGNT"

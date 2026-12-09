@@ -18,7 +18,7 @@
 
 School Assistant legge il registro elettronico al posto tuo e porta i dati di ogni figlio in Home Assistant:
 
-- 🧩 **Card per le dashboard**: compiti da spuntare, andamento dei voti, orario, comunicazioni, assenze, argomenti delle lezioni e una vista «Famiglia» con tutti i figli insieme. Le metti dove vuoi: una dashboard per figlio, una pagina dedicata o la dashboard di casa.
+- 🧩 **Card per le dashboard**: compiti da spuntare, verifiche in programma, andamento dei voti, orario, comunicazioni, assenze, argomenti delle lezioni e una vista «Famiglia» con tutti i figli insieme. Le metti dove vuoi: una dashboard per figlio, una pagina dedicata o la dashboard di casa.
 - 📅 **Entità native**: un **calendario** e una **lista di cose da fare** con i compiti di ogni figlio, più i sensori (compiti di oggi/domani/prossimi giorni, media, ultimo voto, assenze, comunicazioni, note).
 - ✉️ **Compiti via mail** (o Telegram, o app di HA): un servizio restituisce il riepilogo già formattato in testo e HTML; un blueprint pronto lo manda ogni sera.
 - 🔔 **Notifiche delle novità**: nuovo compito, voto, assenza, nota, comunicazione o promemoria lanciano un evento di Home Assistant; un blueprint le trasforma in notifiche.
@@ -81,6 +81,7 @@ Gli id seguono il nome del figlio, es. per «Marco Rossi»:
 | `sensor.marco_rossi_compiti_oggi` | compiti + verifiche | `lista`, `verifiche`, `promemoria` |
 | `sensor.marco_rossi_compiti_domani` | compiti + verifiche | `data`, `giorno_di_scuola`, `lista`, `verifiche`, `promemoria`, `testo` |
 | `sensor.marco_rossi_compiti_prossimi_giorni` | compiti + verifiche | `da`, `a`, `lista`, `verifiche`, `promemoria`, `testo` |
+| `sensor.marco_rossi_prossima_verifica` | data | `materia`, `testo`, `giorni_mancanti`, `prossime` |
 | `sensor.marco_rossi_media_voti` | media | `per_materia` — lo storico di HA mostra l'andamento |
 | `sensor.marco_rossi_ultimo_voto` | voto | `materia`, `data`, `numero`, `sotto_soglia` |
 | `sensor.marco_rossi_assenze` | assenze | `ritardi`, `uscite`, `da_giustificare` |
@@ -97,7 +98,7 @@ La card si registra da sola: in una dashboard **Aggiungi scheda → School Assis
 ```yaml
 type: custom:school-assistant-card
 entity: sensor.marco_rossi_registro
-vista: compiti        # riepilogo | compiti | voti | orario | comunicazioni | assenze | lezioni | famiglia
+vista: compiti        # riepilogo | compiti | verifiche | voti | orario | comunicazioni | assenze | lezioni | famiglia
 giorni: 7             # solo per la vista compiti
 ```
 
@@ -164,6 +165,7 @@ Senza `alunno` il riepilogo comprende tutti i figli; la risposta contiene anche 
 | Evento | Quando |
 |---|---|
 | `school_assistant_nuovo_compito` | compito nuovo con consegna da oggi in poi |
+| `school_assistant_nuova_verifica` | verifica, interrogazione o prova in programma |
 | `school_assistant_nuovo_voto` | voto nuovo |
 | `school_assistant_nuova_assenza` | assenza, ritardo o uscita |
 | `school_assistant_nuova_nota` | nota disciplinare o annotazione |
@@ -209,8 +211,8 @@ School Assistant nasce dall'add-on [CompitAPP](https://github.com/elbarto8383/Co
 **L'orario è vuoto o incompleto**
 → Nessuno dei due registri fornisce un orario settimanale affidabile: School Assistant lo ricostruisce dalle lezioni registrate. Si completa durante la prima settimana di scuola.
 
-**Verifiche e interrogazioni: dove finiscono?**
-→ I docenti le scrivono di solito come «annotazione» in agenda (ClasseViva) o come promemoria (Argo), non come compiti. School Assistant riconosce dal testo verifiche, compiti in classe, interrogazioni, prove e test e le segna con 🎯: contano nei sensori dei compiti (attributo `verifiche`), compaiono nella mail, nel calendario e nella card. Gli altri promemoria (📌, es. «portare il flauto») sono nell'attributo `promemoria` e nella mail, ma non nel conteggio.
+**Verifiche e interrogazioni: da dove arrivano?**
+→ Né ClasseViva né Argo hanno un tipo «verifica»: i docenti le scrivono come annotazione in agenda (ClasseViva) o come promemoria (Argo). School Assistant le riconosce dal testo (verifica, compito in classe, interrogazione, prova, test, simulazione) e ne fa delle **verifiche** 🎯, separate da compiti e promemoria. Se un registro un giorno le segnalerà esplicitamente, il suo provider le passerà direttamente. Quando il registro non indica la materia, la si ricava dal docente se nelle lezioni registrate insegna una sola materia. Un'annotazione che non nomina la verifica (es. «cap. 5 da ripassare») resta un promemoria 📌: compare nella mail, ma non nel conteggio.
 
 **Con ClasseViva alcuni compiti finiscono tra i promemoria**
 → ClasseViva distingue i «compiti» dalle «annotazioni» dell'agenda: se il docente scrive i compiti come annotazione, compaiono tra i promemoria (nel calendario con 📌).

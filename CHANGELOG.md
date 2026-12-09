@@ -1,5 +1,14 @@
 # Changelog — School Assistant
 
+## 1.2.0
+
+- **Le verifiche sono un tipo a sé**, separato da compiti e promemoria. Né ClasseViva né Argo le segnalano: si riconoscono dal testo dell'annotazione o del promemoria; un provider che le riceve dal registro le passa direttamente. Le voci di tipo compiti restano compiti, le altre annotazioni restano promemoria.
+- **Nuovo sensore «Prossima verifica»** (data, con materia, testo, giorni mancanti e le prossime 10) e **nuovo evento** `school_assistant_nuova_verifica`, selezionabile nel blueprint «Notifica novità».
+- **Card**: nuova vista `verifiche`; nel riepilogo le verifiche dei prossimi 7 giorni hanno una sezione propria.
+- **Materia dal docente**: quando il registro non indica la materia di una verifica o di un promemoria (ClasseViva per le annotazioni), la si ricava dalle lezioni del docente, se insegna una sola materia.
+- Il servizio `riepilogo` restituisce verifiche e promemoria in liste separate (`verifiche`, `promemoria`).
+- Le verifiche salvate dalla 1.1 come promemoria vengono convertite al primo avvio, senza notifiche doppie.
+
 ## 1.1.0
 
 - **Verifiche riconosciute.** I docenti scrivono verifiche e interrogazioni come annotazione in agenda (ClasseViva) o come promemoria (Argo), non come compiti: finivano solo nel calendario e i sensori dei compiti segnavano 0. Ora School Assistant riconosce dal testo verifiche, compiti in classe, interrogazioni, prove e test (🎯) e li conta nei sensori dei compiti, con il nuovo attributo `verifiche`. Il calendario e la card (riepilogo, compiti, famiglia) li mostrano con la materia.

@@ -1,4 +1,4 @@
-"""Calendario per alunno: compiti (giorno di consegna) e promemoria dei docenti."""
+"""Calendario per alunno: compiti (giorno di consegna), verifiche e promemoria dei docenti."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
@@ -42,11 +42,16 @@ class SchoolAssistantCalendar(SchoolAssistantEntity, CalendarEntity):
                 summary=f"{fatto}{emoji_materia(c.materia)} {c.materia}: {_riga(c.testo)}",
                 description=c.testo, uid=c.chiave,
             ))
+        for v in d.verifiche:
+            eventi.append(CalendarEvent(
+                start=v.data, end=v.data + timedelta(days=1),
+                summary=f"🎯 {v.materia or 'Verifica'}: {_riga(v.testo)}",
+                description=f"{v.testo}\n\n{v.docente}".strip(), uid=v.chiave,
+            ))
         for p in d.promemoria:
             eventi.append(CalendarEvent(
                 start=p.data, end=p.data + timedelta(days=1),
-                summary=(f"🎯 {p.materia or 'Verifica'}: {_riga(p.testo)}" if p.verifica
-                         else f"📌 {p.materia + ': ' if p.materia else ''}{_riga(p.testo)}"),
+                summary=f"📌 {p.materia + ': ' if p.materia else ''}{_riga(p.testo)}",
                 description=f"{p.testo}\n\n{p.docente}".strip(), uid=p.chiave,
             ))
         return sorted(eventi, key=lambda e: e.start)

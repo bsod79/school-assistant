@@ -12,7 +12,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .archivio import Archivio, DatiAlunno
+from .archivio import Archivio, DatiAlunno, chiave_docente, materie_dei_docenti
 from .const import (CONF_ALUNNI, DEFAULT_INTERVALLO, DOMAIN, EVENTI, OPT_ALUNNI_ATTIVI,
                     OPT_INTERVALLO)
 from .modelli import TIPI, Alunno
@@ -82,9 +82,9 @@ class SchoolAssistantCoordinator(DataUpdateCoordinator[dict[str, DatiAlunno]]):
                 _LOGGER.warning("Aggiornamento di %s non riuscito: %s", alunno.nome, err)
                 self.errori[alunno.id] = str(err)
                 continue
-            _LOGGER.debug("%s: ricevuti %s (verifiche tra i promemoria: %d)", alunno.nome,
+            _LOGGER.debug("%s: ricevuti %s (di cui verifiche: %d)", alunno.nome,
                           {tipo: len(getattr(snap, tipo)) for tipo in TIPI},
-                          sum(1 for p in snap.promemoria if p.verifica))
+                          len(snap.verifiche))
             novita.append(self.archivio.aggiorna(snap, adesso))
 
         if attivi and len(self.errori) == len(attivi):
@@ -116,11 +116,17 @@ class SchoolAssistantCoordinator(DataUpdateCoordinator[dict[str, DatiAlunno]]):
             "alunno": alunno.nome,
             "device_id": self.device_id(alunno.id),
         }
+        materie = None
         for tipo, elementi in novita.elementi.items():
             evento = EVENTI.get(tipo)
             if not evento:
                 continue
             for el in elementi:
+                if tipo in ("verifiche", "promemoria") and not el.materia and el.docente:
+                    # Come nelle entità: materia ricavata dalle lezioni del docente
+                    if materie is None:
+                        materie = materie_dei_docenti(self.archivio.dati(alunno).lezioni)
+                    el.materia = materie.get(chiave_docente(el.docente), "")
                 titolo, messaggio = messaggio_novita(tipo, alunno.nome, el)
                 self.hass.bus.async_fire(evento, {
                     **el.a_dict(), **base, "id": el.chiave, "titolo": titolo, "messaggio": messaggio,

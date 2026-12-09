@@ -5,7 +5,7 @@ from datetime import date
 from html import escape
 from itertools import groupby
 
-from .modelli import Assenza, Comunicazione, Compito, Nota, Promemoria, Voto, _Elemento, a_data
+from .modelli import Assenza, Comunicazione, Compito, Nota, Promemoria, Verifica, Voto, _Elemento, a_data
 
 GIORNI = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"]
 MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
@@ -54,11 +54,13 @@ def riepilogo_compiti(
     fatti: set[str] | None = None,
     orario: list[dict] | None = None,
     promemoria: list[Promemoria] | None = None,
+    verifiche: list[Verifica] | None = None,
 ) -> dict[str, str]:
     """Testo e HTML dei compiti di un alunno in un periodo (per mail, notify, TTS…),
     con le verifiche e i promemoria dei docenti degli stessi giorni."""
     fatti = fatti or set()
-    promemoria = sorted(promemoria or [], key=lambda p: (p.data, not p.verifica))
+    promemoria = promemoria or []
+    verifiche = verifiche or []
     periodo = _periodo(dal, al, oggi)
     titolo = f"Compiti di {nome} per {periodo}"
     un_giorno = dal == al
@@ -68,12 +70,13 @@ def riepilogo_compiti(
         f'<h2 style="margin:0 0 12px;font-family:sans-serif">📚 {escape(titolo)}</h2>'
     ]
     if not compiti:
-        vuoto = "Nessun compito" if promemoria else "Nessun compito 🎉"
+        vuoto = "Nessun compito" if promemoria or verifiche else "Nessun compito 🎉"
         righe.extend([vuoto, ""])
         html.append(f'<p style="font-family:sans-serif">{vuoto}</p>')
 
-    # Per ogni giorno: prima i compiti, poi verifiche e promemoria
-    voci = [(c.data, 0, c) for c in compiti] + [(p.data, 1, p) for p in promemoria]
+    # Per ogni giorno: prima i compiti, poi le verifiche, poi i promemoria
+    voci = ([(c.data, 0, c) for c in compiti] + [(v.data, 1, v) for v in verifiche]
+            + [(p.data, 2, p) for p in promemoria])
     voci.sort(key=lambda v: (v[0], v[1]))
     for giorno, gruppo in groupby(voci, key=lambda v: v[0]):
         if not un_giorno:
@@ -88,7 +91,7 @@ def riepilogo_compiti(
                 spunta = " ✅" if el.chiave in fatti else ""
                 etichetta = f"{emoji_materia(el.materia)} {el.materia}{spunta}"
             else:
-                etichetta = _etichetta_promemoria(el)
+                etichetta = etichetta_annotazione(el)
             righe.append(f"{etichetta}\n{el.testo}")
             html.append(
                 '<tr><td style="padding:8px;border-bottom:1px solid #e2e8f0;vertical-align:top;'
@@ -129,16 +132,15 @@ def messaggio_novita(tipo: str, nome: str, el: _Elemento) -> tuple[str, str]:
     if isinstance(el, Comunicazione):
         corpo = el.titolo + (f"\n{el.testo[:500]}" if el.testo else "")
         return (f"📢 Comunicazione scuola — {nome}", corpo)
-    if isinstance(el, Promemoria):
+    if isinstance(el, (Verifica, Promemoria)):
         docente = f" — {el.docente}" if el.docente else ""
         materia = f"{el.materia} — " if el.materia else ""
-        if el.verifica:
-            return (f"🎯 Verifica per {nome}", f"{materia}{data_ita(el.data)}{docente}\n{el.testo}")
-        return (f"📋 Promemoria per {nome}", f"{materia}{data_ita(el.data)}{docente}\n{el.testo}")
+        titolo = f"🎯 Verifica per {nome}" if isinstance(el, Verifica) else f"📋 Promemoria per {nome}"
+        return (titolo, f"{materia}{data_ita(el.data)}{docente}\n{el.testo}")
     return (f"School Assistant — {nome}", tipo)
 
 
-def _etichetta_promemoria(p: Promemoria) -> str:
+def etichetta_annotazione(el: Verifica | Promemoria) -> str:
     """'🎯 Verifica · Matematica' oppure '📌 Promemoria'."""
-    tipo = "🎯 Verifica" if p.verifica else "📌 Promemoria"
-    return f"{tipo} · {p.materia}" if p.materia else tipo
+    tipo = "🎯 Verifica" if isinstance(el, Verifica) else "📌 Promemoria"
+    return f"{tipo} · {el.materia}" if el.materia else tipo

@@ -7,7 +7,8 @@ import pytest
 
 from custom_components.school_assistant.archivio import Archivio
 from custom_components.school_assistant.modelli import (Alunno, Compito, Comunicazione, Lezione,
-                                                 Promemoria, Snapshot, Voto, e_verifica, parse_voto)
+                                                 Promemoria, Snapshot, Verifica, Voto, e_verifica,
+                                                 parse_voto)
 from custom_components.school_assistant.orario import ricostruisci_orario
 from custom_components.school_assistant.providers.argo import (alunno_da_profilo, analizza_dashboard,
                                                         prossimo_indirizzo)
@@ -213,7 +214,7 @@ def test_classeviva_parser():
     assert [(v.valore, v.numero, v.fa_media, v.tipo) for v in snap.voti] == [
         ("7½", 7.5, True, "scritto"), ("6", 6, False, "")]
     assert [(c.materia, c.data.isoformat(), c.uid) for c in snap.compiti] == [("INGLESE", "2026-12-04", "cv-ag:10")]
-    assert snap.promemoria[0].testo == "Verifica di storia" and snap.promemoria[0].verifica
+    assert [v.testo for v in snap.verifiche] == ["Verifica di storia"] and not snap.promemoria
     assert snap.assenze[0].tipo == "ritardo" and snap.assenze[0].giustificata
     assert [(l.ora, l.argomento) for l in snap.lezioni] == [(3, "Cellula"), (4, "")]
     assert snap.note[0].categoria == "disciplinare"
@@ -261,16 +262,18 @@ def test_classeviva_annotazione_con_materia():
         {"evtId": 13, "evtCode": "AGNT", "evtDatetimeBegin": "2026-12-10T08:00:00+01:00",
          "notes": "Portare il flauto"},
     ]})
-    assert [(p.materia, p.verifica) for p in snap.promemoria] == [("MATEMATICA", True), ("", False)]
+    assert [(v.materia, v.uid) for v in snap.verifiche] == [("MATEMATICA", "cv-ag:12")]
+    assert [p.testo for p in snap.promemoria] == ["Portare il flauto"]
     assert not snap.compiti
 
 
 def test_riepilogo_con_verifiche_e_promemoria():
     giorno = date(2026, 12, 10)
     compiti = [Compito(data=giorno, materia="Italiano", testo="Leggere cap. 2")]
-    promemoria = [Promemoria(data=giorno, testo="Portare il flauto"),
-                  Promemoria(data=giorno, testo="Verifica <frazioni>", materia="Matematica", verifica=True)]
-    r = riepilogo_compiti("Marco", compiti, giorno, giorno, giorno - timedelta(days=1), promemoria=promemoria)
+    promemoria = [Promemoria(data=giorno, testo="Portare il flauto")]
+    verifiche = [Verifica(data=giorno, testo="Verifica <frazioni>", materia="Matematica")]
+    r = riepilogo_compiti("Marco", compiti, giorno, giorno, giorno - timedelta(days=1),
+                          promemoria=promemoria, verifiche=verifiche)
     righe = r["testo"].splitlines()
     # Prima i compiti, poi le verifiche, poi i promemoria
     assert righe.index("🎯 Verifica · Matematica") < righe.index("📌 Promemoria")
@@ -278,5 +281,59 @@ def test_riepilogo_con_verifiche_e_promemoria():
     assert riga_italiano < righe.index("🎯 Verifica · Matematica")
     assert "Verifica &lt;frazioni&gt;" in r["html"]
 
-    solo = riepilogo_compiti("Marco", [], giorno, giorno, giorno, promemoria=promemoria[1:])
+    solo = riepilogo_compiti("Marco", [], giorno, giorno, giorno, verifiche=verifiche)
     assert "Nessun compito\n" in solo["testo"] and "🎉" not in solo["testo"]
+
+
+def test_argo_promemoria_di_verifica():
+    snap = analizza_dashboard(ALUNNO, [{"promemoria": [
+        {"pk": 7, "datGiorno": "2026-12-11", "desAnnotazioni": "Interrogazione di storia", "docente": "(Prof. NERI)"},
+        {"pk": 8, "datGiorno": "2026-12-11", "desAnnotazioni": "Portare il libro di musica"},
+    ]}])
+    assert [(v.testo, v.uid) for v in snap.verifiche] == [("Interrogazione di storia", "prom:7")]
+    assert [p.testo for p in snap.promemoria] == ["Portare il libro di musica"]
+
+
+def test_archivio_promemoria_che_diventa_verifica():
+    giorno = date(2026, 12, 10)
+    adesso = datetime(2026, 12, 8, 18, 0)
+    arch = Archivio()
+    arch.aggiorna(Snapshot(alunno=ALUNNO, promemoria=[Promemoria(data=giorno, testo="Ripasso", uid="cv-ag:1")]), adesso)
+    # Al giro dopo lo stesso elemento arriva come verifica: si sposta, senza duplicati e senza notifica
+    nov = arch.aggiorna(Snapshot(alunno=ALUNNO, verifiche=[Verifica(data=giorno, testo="Ripasso", uid="cv-ag:1")]),
+                        adesso)
+    assert not nov
+    d = arch.dati(ALUNNO, adesso.date())
+    assert [v.uid for v in d.verifiche] == ["cv-ag:1"] and not d.promemoria
+    # Una verifica davvero nuova invece si notifica
+    nov = arch.aggiorna(Snapshot(alunno=ALUNNO, verifiche=[Verifica(data=giorno, testo="Test", uid="cv-ag:2")]),
+                        adesso)
+    assert [v.uid for v in nov.elementi["verifiche"]] == ["cv-ag:2"]
+
+
+def test_archivio_migra_le_verifiche_salvate_come_promemoria():
+    salvato = {"alunni": {"A1": {"inizializzato": True, "ultimo_sync": None, "fatti": [], "elementi": {
+        "promemoria": {
+            "cv-ag:1": {"data": "2026-12-10", "testo": "Verifica", "docente": "", "materia": "", "verifica": True,
+                        "uid": "cv-ag:1"},
+            "cv-ag:2": {"data": "2026-12-10", "testo": "Flauto", "docente": "", "materia": "", "verifica": False,
+                        "uid": "cv-ag:2"}}}}}}
+    d = Archivio(salvato).dati(ALUNNO, date(2026, 12, 9))
+    assert [v.uid for v in d.verifiche] == ["cv-ag:1"] and [p.uid for p in d.promemoria] == ["cv-ag:2"]
+
+
+def test_materia_ricavata_dal_docente():
+    giorno = date(2026, 12, 10)
+    arch = Archivio()
+    arch.aggiorna(Snapshot(alunno=ALUNNO, lezioni=[
+        Lezione(data=giorno - timedelta(days=7), ora=2, materia="TECNOLOGIE INFORMATICHE", docente="Remondi Monia"),
+        Lezione(data=giorno - timedelta(days=6), ora=1, materia="ITALIANO", docente="Bianchi Luca"),
+        Lezione(data=giorno - timedelta(days=5), ora=1, materia="STORIA", docente="Bianchi Luca"),
+    ], verifiche=[
+        Verifica(data=giorno, testo="Verifica codifica informazione", docente="REMONDI MONIA", uid="v1"),
+        Verifica(data=giorno, testo="Interrogazione", docente="Bianchi Luca", uid="v2"),
+        Verifica(data=giorno, testo="Test", materia="INGLESE", docente="Remondi Monia", uid="v3"),
+    ]), datetime(2026, 12, 9, 18))
+    d = arch.dati(ALUNNO, date(2026, 12, 9))
+    # Una sola materia: si usa; due materie: resta vuota; materia già indicata dal registro: non si tocca
+    assert {v.uid: v.materia for v in d.verifiche} == {"v1": "TECNOLOGIE INFORMATICHE", "v2": "", "v3": "INGLESE"}

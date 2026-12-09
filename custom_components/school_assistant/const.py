@@ -19,6 +19,7 @@ DEFAULT_GIORNI_PROSSIMI = 3
 # Evento Home Assistant per ogni tipo di novità
 EVENTI = {
     "compiti": "school_assistant_nuovo_compito",
+    "verifiche": "school_assistant_nuova_verifica",
     "voti": "school_assistant_nuovo_voto",
     "assenze": "school_assistant_nuova_assenza",
     "note": "school_assistant_nuova_nota",

@@ -13,7 +13,7 @@ from datetime import date, datetime
 from typing import Any, ClassVar
 
 # Tipi di elemento gestiti, nell'ordine in cui compaiono nello Snapshot
-TIPI = ("compiti", "voti", "assenze", "note", "comunicazioni", "promemoria", "lezioni")
+TIPI = ("compiti", "verifiche", "voti", "assenze", "note", "comunicazioni", "promemoria", "lezioni")
 
 
 def _norm(testo: Any) -> str:
@@ -191,7 +191,21 @@ class Promemoria(_Elemento):
     testo: str
     docente: str = ""
     materia: str = ""
-    verifica: bool = False          # verifica, interrogazione o prova annunciata in agenda
+    uid: str | None = None
+    _CAMPI_CHIAVE: ClassVar[tuple[str, ...]] = ("data", "testo")
+
+
+@dataclass
+class Verifica(_Elemento):
+    """Verifica, interrogazione o prova in programma.
+
+    Un provider la crea quando il registro la segnala come tale; se il registro non la
+    distingue, la riconosce dal testo dell'annotazione con `e_verifica`."""
+
+    data: date
+    testo: str
+    materia: str = ""
+    docente: str = ""
     uid: str | None = None
     _CAMPI_CHIAVE: ClassVar[tuple[str, ...]] = ("data", "testo")
 
@@ -208,6 +222,7 @@ class Lezione(_Elemento):
 
 CLASSI: dict[str, type[_Elemento]] = {
     "compiti": Compito,
+    "verifiche": Verifica,
     "voti": Voto,
     "assenze": Assenza,
     "note": Nota,
@@ -253,6 +268,7 @@ class Snapshot:
 
     alunno: Alunno
     compiti: list[Compito] = field(default_factory=list)
+    verifiche: list[Verifica] = field(default_factory=list)
     voti: list[Voto] = field(default_factory=list)
     assenze: list[Assenza] = field(default_factory=list)
     note: list[Nota] = field(default_factory=list)

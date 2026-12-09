@@ -11,11 +11,12 @@
  * Nessuna dipendenza esterna: un solo file, colori presi dal tema di Home Assistant.
  */
 
-const VERSIONE = "1.1.0";
+const VERSIONE = "1.2.0";
 
 const VISTE = {
   riepilogo: "Riepilogo",
   compiti: "Compiti",
+  verifiche: "Verifiche",
   voti: "Andamento voti",
   orario: "Orario",
   comunicazioni: "Comunicazioni",
@@ -332,7 +333,7 @@ class SchoolAssistantCard extends HTMLElement {
     const dal = isoLocale(oggi);
     const al = isoLocale(piuGiorni(oggi, Number(this._config.giorni) - 1));
     const compiti = (a.compiti || []).filter((c) => c.data >= dal && c.data <= al);
-    const verifiche = (a.promemoria || []).filter((p) => p.verifica && p.data >= dal && p.data <= al);
+    const verifiche = (a.verifiche || []).filter((v) => v.data >= dal && v.data <= al);
     if (!compiti.length && !verifiche.length) {
       return `<div class="vuoto">Nessun compito nei prossimi ${this._config.giorni} giorni 🎉</div>`;
     }
@@ -344,8 +345,29 @@ class SchoolAssistantCard extends HTMLElement {
         const fatti = lista.filter((c) => this._fatto(c)).length;
         return `<div class="giorno"><h4><span>${esc(etichettaGiorno(giorno, oggi))}</span>
           <span>${fatti ? `${fatti}/${lista.length} fatti` : lista.length || ""}</span></h4>
-          ${ver.map((p) => `<div class="riga"><span class="principale">🎯 ${p.materia ? `<b>${esc(p.materia)}</b> · ` : ""}${esc(p.testo)}</span></div>`).join("")}
+          ${ver.map((v) => this._verifica(v)).join("")}
           ${lista.map((c) => this._compito(c, a)).join("")}</div>`;
+      })
+      .join("");
+  }
+
+  _verifica(v, conData = false) {
+    const data = conData ? `<span class="data">${esc(dataBreve(v.data))}</span>` : "";
+    return `<div class="riga">${data}<span class="principale">🎯 ${v.materia ? `<b>${esc(v.materia)}</b> · ` : ""}${esc(v.testo)}</span></div>`;
+  }
+
+  _vista_verifiche(a) {
+    const oggi = this._oggi();
+    const verifiche = a.verifiche || [];
+    if (!verifiche.length) return `<div class="vuoto">Nessuna verifica in programma 🎉</div>`;
+    const giorni = [...new Set(verifiche.map((v) => v.data))].sort();
+    return giorni
+      .map((giorno) => {
+        const mancano = Math.round((new Date(`${giorno}T00:00:00`) - oggi) / 86400000);
+        // "Oggi" e "Domani" li dice già l'etichetta del giorno
+        const quando = mancano > 1 ? `tra ${mancano} giorni` : "";
+        return `<div class="giorno"><h4><span>${esc(etichettaGiorno(giorno, oggi))}</span><span>${quando}</span></h4>
+          ${verifiche.filter((v) => v.data === giorno).map((v) => this._verifica(v)).join("")}</div>`;
       })
       .join("");
   }
@@ -355,7 +377,7 @@ class SchoolAssistantCard extends HTMLElement {
     const domani = isoLocale(piuGiorni(oggi, 1));
     const compitiDomani = (a.compiti || []).filter((c) => c.data === domani);
     const fattiDomani = compitiDomani.filter((c) => this._fatto(c)).length;
-    const verificheDomani = (a.promemoria || []).filter((p) => p.verifica && p.data === domani);
+    const verificheDomani = (a.verifiche || []).filter((v) => v.data === domani);
     const ultimo = (a.voti || [])[0];
     const comunicazioni = a.comunicazioni || [];
     const conLettura = comunicazioni.some((c) => c.letta !== null && c.letta !== undefined);
@@ -378,16 +400,20 @@ class SchoolAssistantCard extends HTMLElement {
     </div>`;
 
     const promemoria = (a.promemoria || []).filter((p) => p.data <= isoLocale(piuGiorni(oggi, 3)));
+    const verifiche = (a.verifiche || []).filter((v) => v.data <= isoLocale(piuGiorni(oggi, 7)));
     const listaDomani = compitiDomani.length
       ? `<div class="giorno"><h4><span>Compiti per domani</span></h4>${compitiDomani.map((c) => this._compito(c, a, true)).join("")}</div>`
       : "";
+    const listaVerifiche = verifiche.length
+      ? `<div class="giorno"><h4><span>Verifiche</span><span>prossimi 7 giorni</span></h4>${verifiche.map((v) => this._verifica(v, true)).join("")}</div>`
+      : "";
     const listaPromemoria = promemoria.length
-      ? `<div class="giorno"><h4><span>${promemoria.some((p) => p.verifica) ? "Verifiche e promemoria" : "Promemoria"}</span></h4>${promemoria
-          .map((p) => `<div class="riga"><span class="data">${esc(dataBreve(p.data))}</span><span class="principale">${p.verifica ? "🎯" : "📌"} ${
+      ? `<div class="giorno"><h4><span>Promemoria</span></h4>${promemoria
+          .map((p) => `<div class="riga"><span class="data">${esc(dataBreve(p.data))}</span><span class="principale">📌 ${
             p.materia ? `<b>${esc(p.materia)}</b> · ` : ""}${esc(p.testo)}</span></div>`)
           .join("")}</div>`
       : "";
-    return tiles + listaDomani + listaPromemoria;
+    return tiles + listaDomani + listaVerifiche + listaPromemoria;
   }
 
   _vista_voti(a) {
@@ -547,7 +573,7 @@ class SchoolAssistantCard extends HTMLElement {
         const a = st.attributes;
         const comp = (a.compiti || []).filter((c) => c.data === domani);
         const fatti = comp.filter((c) => this._fatto(c)).length;
-        const verifiche = (a.promemoria || []).filter((p) => p.verifica && p.data === domani);
+        const verifiche = (a.verifiche || []).filter((v) => v.data === domani);
         const ultimo = (a.voti || [])[0];
         const { hue } = infoMateria(a.alunno.nome + a.alunno.cognome);
         const iniziali = (a.alunno.nome[0] || "?") + (a.alunno.cognome[0] || "");

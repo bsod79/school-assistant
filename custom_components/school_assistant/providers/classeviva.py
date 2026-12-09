@@ -15,7 +15,7 @@ from typing import Any
 import aiohttp
 
 from ..modelli import (Alunno, Assenza, Comunicazione, Compito, Lezione, Nota, Promemoria,
-                       Snapshot, Voto, a_data, e_verifica, parse_voto)
+                       Snapshot, Verifica, Voto, a_data, e_verifica, parse_voto)
 from .base import TIMEOUT, ErroreAutenticazione, ErroreConnessione, Provider
 
 _LOGGER = logging.getLogger(__name__)
@@ -240,10 +240,13 @@ def analizza_classeviva(alunno: Alunno, voti: dict | None = None, agenda: dict |
         if e.get("evtCode") == "AGHW":
             snap.compiti.append(Compito(data=giorno, materia=materia or "Compito",
                                         testo=testo, docente=docente, uid=uid))
+        elif e_verifica(testo):
+            # ClasseViva non ha un codice per le verifiche: i docenti le scrivono come annotazione
+            # (AGNT), quindi si riconoscono dal testo
+            snap.verifiche.append(Verifica(data=giorno, testo=testo, materia=materia, docente=docente, uid=uid))
         else:
-            # AGNT e gli altri codici: annotazioni del docente, dove di solito finiscono le verifiche
             snap.promemoria.append(Promemoria(data=giorno, testo=testo, docente=docente, materia=materia,
-                                              verifica=e_verifica(testo), uid=uid))
+                                              uid=uid))
 
     for a in (assenze or {}).get("events") or []:
         tipo = _TIPO_ASSENZA.get(a.get("evtCode", ""))

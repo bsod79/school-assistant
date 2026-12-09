@@ -3,8 +3,8 @@
 blueprint:
   name: School Assistant — Notifica novità dal registro
   description: >-
-    Invia una notifica quando nel registro compare qualcosa di nuovo (compiti, voti, assenze,
-    note, comunicazioni, promemoria). Funziona con qualsiasi servizio di notifica: Telegram,
+    Invia una notifica quando nel registro compare qualcosa di nuovo (compiti, verifiche, voti,
+    assenze, note, comunicazioni, promemoria). Funziona con qualsiasi servizio di notifica: Telegram,
     app di Home Assistant, mail…
   domain: automation
   source_url: https://github.com/bsod79/school-assistant/blob/main/custom_components/school_assistant/blueprints/school_assistant_notifica_novita.yaml
@@ -13,6 +13,7 @@ blueprint:
       name: Novità da notificare
       default:
         - school_assistant_nuovo_compito
+        - school_assistant_nuova_verifica
         - school_assistant_nuovo_voto
         - school_assistant_nuova_comunicazione
       selector:
@@ -21,6 +22,8 @@ blueprint:
           options:
             - label: Compiti
               value: school_assistant_nuovo_compito
+            - label: Verifiche e interrogazioni
+              value: school_assistant_nuova_verifica
             - label: Voti
               value: school_assistant_nuovo_voto
             - label: Assenze e ritardi

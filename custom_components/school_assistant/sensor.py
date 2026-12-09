@@ -42,9 +42,10 @@ def _lista_compiti(compiti) -> list[dict[str, str]]:
              "testo": c.testo} for c in compiti]
 
 
-def _lista_promemoria(promemoria) -> list[dict[str, Any]]:
+def _lista_annotazioni(elementi) -> list[dict[str, Any]]:
+    """Verifiche o promemoria come lista di dict."""
     return [{"data": p.data.isoformat(), "data_ita": data_ita(p.data), "materia": p.materia,
-             "testo": p.testo, "docente": p.docente, "verifica": p.verifica} for p in promemoria]
+             "testo": p.testo, "docente": p.docente} for p in elementi]
 
 
 def _da_preparare(d: DatiAlunno, dal: date, al: date) -> int:
@@ -65,12 +66,28 @@ def _prossimi_periodo(c: Contesto) -> tuple[date, date]:
 
 def _attr_periodo(d: DatiAlunno, c: Contesto, dal: date, al: date) -> dict[str, Any]:
     compiti = d.compiti_tra(dal, al)
+    verifiche = d.verifiche_tra(dal, al)
     promemoria = d.promemoria_tra(dal, al)
-    r = riepilogo_compiti(d.alunno.nome, compiti, dal, al, c.oggi, d.fatti, promemoria=promemoria)
+    r = riepilogo_compiti(d.alunno.nome, compiti, dal, al, c.oggi, d.fatti,
+                          promemoria=promemoria, verifiche=verifiche)
     return {"lista": _lista_compiti(compiti),
-            "verifiche": _lista_promemoria(p for p in promemoria if p.verifica),
-            "promemoria": _lista_promemoria(p for p in promemoria if not p.verifica),
+            "verifiche": _lista_annotazioni(verifiche),
+            "promemoria": _lista_annotazioni(promemoria),
             "testo": r["testo"]}
+
+
+def _prossima_verifica(d: DatiAlunno, c: Contesto):
+    prossime = d.prossime_verifiche(c.oggi)
+    return prossime[0] if prossime else None
+
+
+def _attr_prossima_verifica(d: DatiAlunno, c: Contesto) -> dict[str, Any]:
+    prossime = d.prossime_verifiche(c.oggi)
+    if not prossime:
+        return {"prossime": []}
+    v = prossime[0]
+    return {"materia": v.materia, "testo": v.testo, "docente": v.docente,
+            "giorni_mancanti": (v.data - c.oggi).days, "prossime": _lista_annotazioni(prossime[:10])}
 
 
 def _attr_oggi(d: DatiAlunno, c: Contesto) -> dict[str, Any]:
@@ -132,6 +149,11 @@ SENSORI: tuple[SchoolAssistantSensorDescription, ...] = (
         valore=lambda d, c: _da_preparare(d, *_prossimi_periodo(c)), attributi=_attr_prossimi,
     ),
     SchoolAssistantSensorDescription(
+        key="prossima_verifica", device_class=SensorDeviceClass.DATE,
+        valore=lambda d, c: v.data if (v := _prossima_verifica(d, c)) else None,
+        attributi=_attr_prossima_verifica,
+    ),
+    SchoolAssistantSensorDescription(
         key="media_voti", state_class=SensorStateClass.MEASUREMENT, suggested_display_precision=2,
         valore=lambda d, c: d.media(),
         attributi=lambda d, c: {"per_materia": d.medie_per_materia(), "numero_voti": len(d.voti)},
@@ -182,7 +204,8 @@ class _Base(SchoolAssistantEntity, SensorEntity):
 
 class SchoolAssistantSensor(_Base):
     entity_description: SchoolAssistantSensorDescription
-    _unrecorded_attributes = frozenset({"lista", "testo", "ultime", "per_materia"})
+    _unrecorded_attributes = frozenset({"lista", "testo", "ultime", "per_materia", "verifiche",
+                                        "promemoria", "prossime"})
 
     def __init__(self, coordinator, alunno, description: SchoolAssistantSensorDescription) -> None:
         super().__init__(coordinator, alunno, description.key)
@@ -202,7 +225,7 @@ class SchoolAssistantSensor(_Base):
 
 
 _ATTR_CARD = ("compiti", "voti", "medie", "orario", "comunicazioni", "assenze", "note",
-              "promemoria", "lezioni", "media", "soglia", "alunno", "todo_entity",
+              "verifiche", "promemoria", "lezioni", "media", "soglia", "alunno", "todo_entity",
               "calendar_entity", "capacita", "errore", "school_assistant_card")
 
 
@@ -255,7 +278,8 @@ class RegistroSensor(_Base):
                          "descrizione": x.descrizione} for x in d.assenze],
             "note": [{"data": x.data.isoformat(), "testo": x.testo, "docente": x.docente,
                       "categoria": x.categoria} for x in d.note[:20]],
-            "promemoria": _lista_promemoria([x for x in d.promemoria if x.data >= c.oggi][:20]),
+            "verifiche": _lista_annotazioni(d.prossime_verifiche(c.oggi)[:20]),
+            "promemoria": _lista_annotazioni([x for x in d.promemoria if x.data >= c.oggi][:20]),
             "lezioni": [{"data": x.data.isoformat(), "ora": x.ora, "materia": x.materia,
                          "argomento": x.argomento}
                         for x in sorted(d.lezioni, key=lambda l: (l.data, l.ora), reverse=True)

@@ -30,7 +30,7 @@ import aiohttp
 from yarl import URL
 
 from ..modelli import (Alunno, Assenza, Comunicazione, Compito, Lezione, Nota, Promemoria,
-                       Snapshot, Voto, a_data, e_verifica, parse_voto)
+                       Snapshot, Verifica, Voto, a_data, e_verifica, parse_voto)
 from .base import TIMEOUT, ErroreAutenticazione, ErroreConnessione, ErroreProvider, Provider
 
 _LOGGER = logging.getLogger(__name__)
@@ -521,7 +521,12 @@ def analizza_dashboard(alunno: Alunno, dati: list[dict[str, Any]]) -> Snapshot:
                 continue
             giorno = a_data(_primo(p, "datGiorno", "data"))
             testo = str(_primo(p, "desAnnotazioni", "testo")).strip()
-            if giorno and testo:
-                snap.promemoria.append(Promemoria(data=giorno, testo=testo, docente=_docente(p.get("docente")),
-                                                  verifica=e_verifica(testo), uid=uid(p, "prom")))
+            if not (giorno and testo):
+                continue
+            docente = _docente(p.get("docente"))
+            # Argo non distingue le verifiche dagli altri promemoria: si riconoscono dal testo
+            if e_verifica(testo):
+                snap.verifiche.append(Verifica(data=giorno, testo=testo, docente=docente, uid=uid(p, "prom")))
+            else:
+                snap.promemoria.append(Promemoria(data=giorno, testo=testo, docente=docente, uid=uid(p, "prom")))
     return snap

@@ -37,7 +37,7 @@ class Provider(ABC):
     campi_extra: ClassVar[tuple[str, ...]] = ()
     # Cosa sa fornire il registro: le entità e le viste della card si adattano
     capacita: ClassVar[frozenset[str]] = frozenset(
-        {"compiti", "voti", "assenze", "note", "comunicazioni", "promemoria", "lezioni"}
+        {"compiti", "verifiche", "voti", "assenze", "note", "comunicazioni", "promemoria", "lezioni"}
     )
 
     def __init__(self, sessione: aiohttp.ClientSession, credenziali: dict[str, Any]) -> None:

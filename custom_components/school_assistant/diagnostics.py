@@ -43,6 +43,8 @@ async def async_get_config_entry_diagnostics(
                 "conteggi": {tipo: len(getattr(dati, tipo)) for tipo in TIPI},
                 f"compiti_prossimi_{GIORNI}_giorni": [
                     c.a_dict() for c in dati.compiti_tra(oggi, fine)],
+                f"verifiche_prossimi_{GIORNI}_giorni": [
+                    v.a_dict() for v in dati.verifiche_tra(oggi, fine)],
                 f"promemoria_prossimi_{GIORNI}_giorni": [
                     p.a_dict() for p in dati.promemoria_tra(oggi, fine)],
             }
