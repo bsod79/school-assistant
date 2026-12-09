@@ -45,7 +45,8 @@ class SchoolAssistantCalendar(SchoolAssistantEntity, CalendarEntity):
         for p in d.promemoria:
             eventi.append(CalendarEvent(
                 start=p.data, end=p.data + timedelta(days=1),
-                summary=f"📌 {_riga(p.testo)}",
+                summary=(f"🎯 {p.materia or 'Verifica'}: {_riga(p.testo)}" if p.verifica
+                         else f"📌 {p.materia + ': ' if p.materia else ''}{_riga(p.testo)}"),
                 description=f"{p.testo}\n\n{p.docente}".strip(), uid=p.chiave,
             ))
         return sorted(eventi, key=lambda e: e.start)

@@ -7,7 +7,7 @@ import pytest
 
 from custom_components.school_assistant.archivio import Archivio
 from custom_components.school_assistant.modelli import (Alunno, Compito, Comunicazione, Lezione,
-                                                 Snapshot, Voto, parse_voto)
+                                                 Promemoria, Snapshot, Voto, e_verifica, parse_voto)
 from custom_components.school_assistant.orario import ricostruisci_orario
 from custom_components.school_assistant.providers.argo import (alunno_da_profilo, analizza_dashboard,
                                                         prossimo_indirizzo)
@@ -213,7 +213,7 @@ def test_classeviva_parser():
     assert [(v.valore, v.numero, v.fa_media, v.tipo) for v in snap.voti] == [
         ("7½", 7.5, True, "scritto"), ("6", 6, False, "")]
     assert [(c.materia, c.data.isoformat(), c.uid) for c in snap.compiti] == [("INGLESE", "2026-12-04", "cv-ag:10")]
-    assert snap.promemoria[0].testo == "Verifica di storia"
+    assert snap.promemoria[0].testo == "Verifica di storia" and snap.promemoria[0].verifica
     assert snap.assenze[0].tipo == "ritardo" and snap.assenze[0].giustificata
     assert [(l.ora, l.argomento) for l in snap.lezioni] == [(3, "Cellula"), (4, "")]
     assert snap.note[0].categoria == "disciplinare"
@@ -236,3 +236,47 @@ def test_classeviva_utilita():
 ])
 def test_argo_pagina_intermedia(pagina, atteso):
     assert prossimo_indirizzo(pagina, "https://www.portaleargo.it/auth/sso/login") == atteso
+
+
+@pytest.mark.parametrize(("testo", "atteso"), [
+    ("Verifica di storia", True),
+    ("VERIFICA SCRITTA cap. 3-4", True),
+    ("Compito in classe di matematica", True),
+    ("Interrogazioni programmate", True),
+    ("Prova scritta di inglese", True),
+    ("Test di ingresso", True),
+    ("Simulazione prova INVALSI", True),
+    ("Portare il flauto", False),
+    ("Uscita didattica al museo", False),
+    ("Contestare il voto", False),
+])
+def test_riconosce_le_verifiche(testo, atteso):
+    assert e_verifica(testo) is atteso
+
+
+def test_classeviva_annotazione_con_materia():
+    snap = analizza_classeviva(ALUNNO, agenda={"agenda": [
+        {"evtId": 12, "evtCode": "AGNT", "evtDatetimeBegin": "2026-12-10T08:00:00+01:00",
+         "notes": "Verifica sulle frazioni", "subjectDesc": "MATEMATICA"},
+        {"evtId": 13, "evtCode": "AGNT", "evtDatetimeBegin": "2026-12-10T08:00:00+01:00",
+         "notes": "Portare il flauto"},
+    ]})
+    assert [(p.materia, p.verifica) for p in snap.promemoria] == [("MATEMATICA", True), ("", False)]
+    assert not snap.compiti
+
+
+def test_riepilogo_con_verifiche_e_promemoria():
+    giorno = date(2026, 12, 10)
+    compiti = [Compito(data=giorno, materia="Italiano", testo="Leggere cap. 2")]
+    promemoria = [Promemoria(data=giorno, testo="Portare il flauto"),
+                  Promemoria(data=giorno, testo="Verifica <frazioni>", materia="Matematica", verifica=True)]
+    r = riepilogo_compiti("Marco", compiti, giorno, giorno, giorno - timedelta(days=1), promemoria=promemoria)
+    righe = r["testo"].splitlines()
+    # Prima i compiti, poi le verifiche, poi i promemoria
+    assert righe.index("🎯 Verifica · Matematica") < righe.index("📌 Promemoria")
+    riga_italiano = next(i for i, r in enumerate(righe) if r.endswith("Italiano"))
+    assert riga_italiano < righe.index("🎯 Verifica · Matematica")
+    assert "Verifica &lt;frazioni&gt;" in r["html"]
+
+    solo = riepilogo_compiti("Marco", [], giorno, giorno, giorno, promemoria=promemoria[1:])
+    assert "Nessun compito\n" in solo["testo"] and "🎉" not in solo["testo"]

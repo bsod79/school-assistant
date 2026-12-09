@@ -15,7 +15,7 @@ from homeassistant.util import dt as dt_util
 from .archivio import Archivio, DatiAlunno
 from .const import (CONF_ALUNNI, DEFAULT_INTERVALLO, DOMAIN, EVENTI, OPT_ALUNNI_ATTIVI,
                     OPT_INTERVALLO)
-from .modelli import Alunno
+from .modelli import TIPI, Alunno
 from .providers import ErroreAutenticazione, ErroreProvider, Provider
 from .testo import messaggio_novita
 
@@ -82,6 +82,9 @@ class SchoolAssistantCoordinator(DataUpdateCoordinator[dict[str, DatiAlunno]]):
                 _LOGGER.warning("Aggiornamento di %s non riuscito: %s", alunno.nome, err)
                 self.errori[alunno.id] = str(err)
                 continue
+            _LOGGER.debug("%s: ricevuti %s (verifiche tra i promemoria: %d)", alunno.nome,
+                          {tipo: len(getattr(snap, tipo)) for tipo in TIPI},
+                          sum(1 for p in snap.promemoria if p.verifica))
             novita.append(self.archivio.aggiorna(snap, adesso))
 
         if attivi and len(self.errori) == len(attivi):

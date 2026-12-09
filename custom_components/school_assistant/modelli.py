@@ -74,6 +74,16 @@ def parse_voto(valore: Any) -> float | None:
     return None
 
 
+_RE_VERIFICA = re.compile(
+    r"verific|compit[oi] in classe|interrogazion|\btest\b|\bprova\s+(scritta|orale|pratica|comune|di)|"
+    r"simulazione|esercitazione in classe", re.I)
+
+
+def e_verifica(testo: Any) -> bool:
+    """Vero se il testo annuncia una verifica, un'interrogazione o una prova."""
+    return bool(_RE_VERIFICA.search(str(testo or "")))
+
+
 def _in_scala(n: float) -> float | None:
     return round(n, 2) if 0 <= n <= 10 else None
 
@@ -180,6 +190,8 @@ class Promemoria(_Elemento):
     data: date
     testo: str
     docente: str = ""
+    materia: str = ""
+    verifica: bool = False          # verifica, interrogazione o prova annunciata in agenda
     uid: str | None = None
     _CAMPI_CHIAVE: ClassVar[tuple[str, ...]] = ("data", "testo")
 

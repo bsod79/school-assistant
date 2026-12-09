@@ -39,7 +39,9 @@ class Registro:
                 voti=[Voto(data=oggi - timedelta(days=3), materia="Matematica", valore="8", numero=8.0),
                       Voto(data=oggi - timedelta(days=1), materia="Italiano", valore="5½", numero=5.5)],
                 comunicazioni=[Comunicazione(data=oggi, titolo="Uscita didattica", letta=False, uid="bac:1")],
-                promemoria=[Promemoria(data=domani, testo="Portare il flauto")],
+                promemoria=[Promemoria(data=domani, testo="Portare il flauto"),
+                            Promemoria(data=domani, testo="Verifica sulle frazioni", materia="Matematica",
+                                       verifica=True)],
                 lezioni=[Lezione(data=oggi - timedelta(days=7 * s), ora=1, materia="MATEMATICA") for s in range(3)],
             ),
             GIULIA.id: Snapshot(alunno=GIULIA),
@@ -113,10 +115,14 @@ async def test_entita(hass: HomeAssistant, registro) -> None:
     domani = (dt_util.now().date() + timedelta(days=1)).isoformat()
 
     st = hass.states.get(_entita(hass, entry, "sensor", "compiti_domani"))
-    assert st.state == "2"
+    assert st.state == "3"   # due compiti e una verifica
     assert st.attributes["data"] == domani
     assert [x["materia"] for x in st.attributes["lista"]] == ["Italiano", "Matematica"]
+    assert [x["testo"] for x in st.attributes["verifiche"]] == ["Verifica sulle frazioni"]
+    assert [x["testo"] for x in st.attributes["promemoria"]] == ["Portare il flauto"]
     assert "Es. 1-5 pag. 30" in st.attributes["testo"]
+    assert "🎯 Verifica · Matematica\nVerifica sulle frazioni" in st.attributes["testo"]
+    assert "📌 Promemoria\nPortare il flauto" in st.attributes["testo"]
 
     assert hass.states.get(_entita(hass, entry, "sensor", "media_voti")).state == "6.75"
     assert hass.states.get(_entita(hass, entry, "sensor", "ultimo_voto")).state == "5½"
@@ -138,7 +144,8 @@ async def test_entita(hass: HomeAssistant, registro) -> None:
         {"start_date_time": dt_util.now(), "end_date_time": dt_util.now() + timedelta(days=3)},
         target={"entity_id": cal}, blocking=True, return_response=True)
     titoli = [e["summary"] for e in risposta[cal]["events"]]
-    assert len(titoli) == 3 and any("Portare il flauto" in t for t in titoli)
+    assert len(titoli) == 4 and any("Portare il flauto" in t for t in titoli)
+    assert "🎯 Matematica: Verifica sulle frazioni" in titoli
 
     # I blueprint vengono installati nella configurazione
     assert os.path.exists(hass.config.path("blueprints", "automation", DOMAIN, "school_assistant_mail_compiti.yaml"))
@@ -183,7 +190,9 @@ async def test_servizio_riepilogo(hass: HomeAssistant, registro) -> None:
     entry = await _configura(hass)
     r = await hass.services.async_call(DOMAIN, "riepilogo", {"periodo": "domani"},
                                        blocking=True, return_response=True)
-    assert r["numero"] == 2
+    assert r["numero"] == 4   # due compiti, una verifica e un promemoria
+    assert [p["verifica"] for p in r["alunni"][0]["promemoria"]] == [False, True]
+    assert "Verifica sulle frazioni" in r["html"]
     assert [a["alunno"] for a in r["alunni"]] == ["Marco", "Giulia"]
     assert "Compiti di Marco per domani" in r["testo"] and "Nessun compito" in r["testo"]
     assert "<table" in r["html"]
@@ -193,7 +202,7 @@ async def test_servizio_riepilogo(hass: HomeAssistant, registro) -> None:
     r = await hass.services.async_call(DOMAIN, "riepilogo",
                                        {"alunno": marco.id, "periodo": "settimana", "escludi_fatti": True},
                                        blocking=True, return_response=True)
-    assert [a["alunno"] for a in r["alunni"]] == ["Marco"] and r["numero"] == 2
+    assert [a["alunno"] for a in r["alunni"]] == ["Marco"] and r["numero"] == 4
     assert r["titolo"].startswith("Compiti di Marco per da ")
 
 
@@ -216,7 +225,7 @@ async def test_errori(hass: HomeAssistant, registro) -> None:
     registro.errore = ErroreConnessione("timeout")
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
-    assert hass.states.get(sensore).state == "2"
+    assert hass.states.get(sensore).state == "3"
 
     # Password cambiata: Home Assistant chiede di rifare il login
     registro.errore = ErroreAutenticazione("password errata")
@@ -268,3 +277,17 @@ async def test_blueprint_mail(hass: HomeAssistant, registro) -> None:
     await hass.async_block_till_done()
     assert len(chiamate) == 2
     assert chiamate[1].data["message"] == "Arte: 4½"
+
+
+async def test_diagnostica(hass: HomeAssistant, registro) -> None:
+    from custom_components.school_assistant.diagnostics import async_get_config_entry_diagnostics
+
+    entry = await _configura(hass)
+    entry.runtime_data.provider.diagnostica[MARCO.id] = {"agenda_prossimi_14_giorni": [{"codice": "AGNT"}]}
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+    testo = str(diag)
+    assert "segreta" not in testo and "genitore" not in testo and "Rossi" not in testo
+    marco = diag["alunni"][0]
+    assert marco["conteggi"]["compiti"] == 2 and marco["conteggi"]["promemoria"] == 2
+    assert [p["verifica"] for p in marco["promemoria_prossimi_14_giorni"]] == [False, True]
+    assert marco["ultima_risposta_registro"]["agenda_prossimi_14_giorni"][0]["codice"] == "AGNT"

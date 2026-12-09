@@ -78,9 +78,9 @@ Gli id seguono il nome del figlio, es. per «Marco Rossi»:
 |---|---|---|
 | `calendar.marco_rossi_compiti` | prossimo evento | compiti (giorno di consegna) e promemoria |
 | `todo.marco_rossi_compiti` | compiti da fare | spunta i compiti fatti, anche dalla card |
-| `sensor.marco_rossi_compiti_oggi` | numero | `lista` |
-| `sensor.marco_rossi_compiti_domani` | numero | `data`, `giorno_di_scuola`, `lista`, `testo` |
-| `sensor.marco_rossi_compiti_prossimi_giorni` | numero | `da`, `a`, `lista`, `testo` |
+| `sensor.marco_rossi_compiti_oggi` | compiti + verifiche | `lista`, `verifiche`, `promemoria` |
+| `sensor.marco_rossi_compiti_domani` | compiti + verifiche | `data`, `giorno_di_scuola`, `lista`, `verifiche`, `promemoria`, `testo` |
+| `sensor.marco_rossi_compiti_prossimi_giorni` | compiti + verifiche | `da`, `a`, `lista`, `verifiche`, `promemoria`, `testo` |
 | `sensor.marco_rossi_media_voti` | media | `per_materia` — lo storico di HA mostra l'andamento |
 | `sensor.marco_rossi_ultimo_voto` | voto | `materia`, `data`, `numero`, `sotto_soglia` |
 | `sensor.marco_rossi_assenze` | assenze | `ritardi`, `uscite`, `da_giustificare` |
@@ -209,11 +209,19 @@ School Assistant nasce dall'add-on [CompitAPP](https://github.com/elbarto8383/Co
 **L'orario è vuoto o incompleto**
 → Nessuno dei due registri fornisce un orario settimanale affidabile: School Assistant lo ricostruisce dalle lezioni registrate. Si completa durante la prima settimana di scuola.
 
+**Verifiche e interrogazioni: dove finiscono?**
+→ I docenti le scrivono di solito come «annotazione» in agenda (ClasseViva) o come promemoria (Argo), non come compiti. School Assistant riconosce dal testo verifiche, compiti in classe, interrogazioni, prove e test e le segna con 🎯: contano nei sensori dei compiti (attributo `verifiche`), compaiono nella mail, nel calendario e nella card. Gli altri promemoria (📌, es. «portare il flauto») sono nell'attributo `promemoria` e nella mail, ma non nel conteggio.
+
 **Con ClasseViva alcuni compiti finiscono tra i promemoria**
 → ClasseViva distingue i «compiti» dalle «annotazioni» dell'agenda: se il docente scrive i compiti come annotazione, compaiono tra i promemoria (nel calendario con 📌).
 
+**Un dato del registro non compare: come capisco cosa è arrivato?**
+→ Due strumenti, dalla pagina **Impostazioni → Dispositivi e servizi → School Assistant**:
+- **⋮ → Scarica diagnostica**: un file JSON con, per ogni figlio, quanti elementi sono arrivati per tipo, compiti e promemoria delle prossime due settimane, eventuali errori e un riassunto dell'ultima risposta del registro (per ClasseViva le voci dell'agenda con il loro codice: `AGHW` compiti, `AGNT` annotazione). Password, token, nomi di alunni e docenti sono oscurati; i testi dei compiti no, rileggilo prima di condividerlo.
+- **⋮ → Abilita registrazione di debug**: dal prossimo aggiornamento il log di Home Assistant riporta cosa risponde il registro e come viene classificato. Per forzare un aggiornamento usa l'azione `school_assistant.aggiorna`. Quando disattivi il debug, HA scarica il log.
+
 **Una parte dei dati non si aggiorna**
-→ Se il registro non risponde restano visibili gli ultimi dati letti; la card mostra l'errore e l'ora dell'ultimo aggiornamento riuscito. Con ClasseViva, se una sola sezione (es. le lezioni) non risponde, le altre si aggiornano lo stesso.
+→ Se il registro non risponde restano visibili gli ultimi dati letti; la card mostra l'errore e l'ora dell'ultimo aggiornamento riuscito. Con ClasseViva, se una sola sezione (es. le lezioni) non risponde, le altre si aggiornano lo stesso e nel log compare un avviso con la sezione mancante.
 
 **Posso usare la card senza i blueprint, o viceversa?**
 → Sì, sono indipendenti. Anche gli eventi e il servizio di riepilogo si usano da soli.

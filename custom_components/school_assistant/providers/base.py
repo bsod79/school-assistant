@@ -43,6 +43,8 @@ class Provider(ABC):
     def __init__(self, sessione: aiohttp.ClientSession, credenziali: dict[str, Any]) -> None:
         self._sessione = sessione
         self._credenziali = credenziali
+        # Riassunto dell'ultima risposta del registro per alunno (per la diagnostica e il log di debug)
+        self.diagnostica: dict[str, dict[str, Any]] = {}
 
     @property
     def username(self) -> str:

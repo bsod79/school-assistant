@@ -1,5 +1,12 @@
 # Changelog — School Assistant
 
+## 1.1.0
+
+- **Verifiche riconosciute.** I docenti scrivono verifiche e interrogazioni come annotazione in agenda (ClasseViva) o come promemoria (Argo), non come compiti: finivano solo nel calendario e i sensori dei compiti segnavano 0. Ora School Assistant riconosce dal testo verifiche, compiti in classe, interrogazioni, prove e test (🎯) e li conta nei sensori dei compiti, con il nuovo attributo `verifiche`. Il calendario e la card (riepilogo, compiti, famiglia) li mostrano con la materia.
+- **Promemoria nella mail.** Il servizio `school_assistant.riepilogo` e l'attributo `testo` dei sensori includono verifiche e promemoria del periodo, dopo i compiti. `numero` conta anche questi, così la mail «solo con compiti» parte anche quando domani c'è solo una verifica.
+- **Diagnostica**: dalla pagina dell'integrazione ⋮ → *Scarica diagnostica* produce un file con conteggi, compiti e promemoria delle prossime due settimane, errori e un riassunto dell'ultima risposta del registro (per ClasseViva le voci dell'agenda con il loro codice). Credenziali e nomi oscurati.
+- **Log di debug** con cosa risponde il registro e come viene classificato (⋮ → *Abilita registrazione di debug*).
+
 ## 1.0.0
 
 Prima versione di School Assistant, integrazione di Home Assistant (installabile da HACS) nata dall'add-on [CompitAPP](https://github.com/elbarto8383/CompitAPP) di @elbarto8383.

@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from .modelli import CLASSI, TIPI, Alunno, Compito, Snapshot, _Elemento, parse_voto
+from .modelli import CLASSI, TIPI, Alunno, Compito, Promemoria, Snapshot, _Elemento, parse_voto
 from .orario import giorni_di_scuola, ricostruisci_orario
 
 # Quanto a lungo si conserva ciascun tipo di elemento (giorni nel passato)
@@ -165,6 +165,12 @@ class DatiAlunno:
     # ── compiti ──────────────────────────────────────────────────────────────
     def compiti_tra(self, dal: date, al: date) -> list[Compito]:
         return [c for c in self.compiti if dal <= c.data <= al]
+
+    def promemoria_tra(self, dal: date, al: date) -> list[Promemoria]:
+        return [p for p in self.promemoria if dal <= p.data <= al]
+
+    def verifiche_tra(self, dal: date, al: date) -> list[Promemoria]:
+        return [p for p in self.promemoria_tra(dal, al) if p.verifica]
 
     def e_fatto(self, compito: Compito) -> bool:
         return compito.chiave in self.fatti

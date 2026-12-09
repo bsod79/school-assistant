@@ -92,17 +92,22 @@ def async_registra_servizi(hass: HomeAssistant) -> None:
             compiti = dati.compiti_tra(dal, al)
             if call.data["escludi_fatti"]:
                 compiti = [c for c in compiti if not dati.e_fatto(c)]
+            promemoria = dati.promemoria_tra(dal, al)
             orario = dati.orario_del_giorno(dal) if call.data["includi_orario"] and dal == al else None
-            testi = riepilogo_compiti(dati.alunno.nome, compiti, dal, al, oggi, dati.fatti, orario)
+            testi = riepilogo_compiti(dati.alunno.nome, compiti, dal, al, oggi, dati.fatti, orario,
+                                      promemoria=promemoria)
             risultati.append({
                 "alunno": dati.alunno.nome,
                 "alunno_id": dati.alunno.id,
                 "dal": dal.isoformat(),
                 "al": al.isoformat(),
                 "giorno_di_scuola": dati.giorno_di_scuola(dal) if dal == al else True,
-                "numero": len(compiti),
+                # Compiti più verifiche e promemoria: tutto quello che va nella mail
+                "numero": len(compiti) + len(promemoria),
                 "compiti": [{"data": c.data.isoformat(), "materia": c.materia, "testo": c.testo,
                              "fatto": dati.e_fatto(c)} for c in compiti],
+                "promemoria": [{"data": p.data.isoformat(), "materia": p.materia, "testo": p.testo,
+                                "docente": p.docente, "verifica": p.verifica} for p in promemoria],
                 **testi,
             })
         totale = sum(r["numero"] for r in risultati)

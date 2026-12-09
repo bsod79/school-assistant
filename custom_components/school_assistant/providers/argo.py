@@ -30,7 +30,7 @@ import aiohttp
 from yarl import URL
 
 from ..modelli import (Alunno, Assenza, Comunicazione, Compito, Lezione, Nota, Promemoria,
-                       Snapshot, Voto, a_data, parse_voto)
+                       Snapshot, Voto, a_data, e_verifica, parse_voto)
 from .base import TIMEOUT, ErroreAutenticazione, ErroreConnessione, ErroreProvider, Provider
 
 _LOGGER = logging.getLogger(__name__)
@@ -276,6 +276,14 @@ class ArgoProvider(Provider):
             "opzioni": json.dumps(profilo["opzioni_dashboard"]),
         })
         dati = (risposta.get("data") or {}).get("dati") or []
+        conteggi: dict[str, int] = {}
+        for sezione in dati:
+            for chiave, valore in sezione.items():
+                if isinstance(valore, list):
+                    conteggi[chiave] = conteggi.get(chiave, 0) + len(valore)
+        riassunto = {"indirizzo": _percorso(self._endpoint), "dal": dal.isoformat(), "elementi": conteggi}
+        self.diagnostica[alunno.id] = riassunto
+        _LOGGER.debug("Argo, risposta per %s: %s", alunno.nome, riassunto)
         return analizza_dashboard(alunno, dati)
 
 
@@ -514,6 +522,6 @@ def analizza_dashboard(alunno: Alunno, dati: list[dict[str, Any]]) -> Snapshot:
             giorno = a_data(_primo(p, "datGiorno", "data"))
             testo = str(_primo(p, "desAnnotazioni", "testo")).strip()
             if giorno and testo:
-                snap.promemoria.append(Promemoria(data=giorno, testo=testo,
-                                                  docente=_docente(p.get("docente")), uid=uid(p, "prom")))
+                snap.promemoria.append(Promemoria(data=giorno, testo=testo, docente=_docente(p.get("docente")),
+                                                  verifica=e_verifica(testo), uid=uid(p, "prom")))
     return snap

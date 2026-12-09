@@ -15,7 +15,7 @@ from typing import Any
 import aiohttp
 
 from ..modelli import (Alunno, Assenza, Comunicazione, Compito, Lezione, Nota, Promemoria,
-                       Snapshot, Voto, a_data, parse_voto)
+                       Snapshot, Voto, a_data, e_verifica, parse_voto)
 from .base import TIMEOUT, ErroreAutenticazione, ErroreConnessione, Provider
 
 _LOGGER = logging.getLogger(__name__)
@@ -156,7 +156,33 @@ class ClasseVivaProvider(Provider):
                 dati[chiave] = {}
             else:
                 dati[chiave] = ris
+        riassunto = riassunto_classeviva(dati, risultati, oggi)
+        self.diagnostica[alunno.id] = riassunto
+        _LOGGER.debug("ClasseViva, risposta per %s: %s", alunno.nome, riassunto)
         return analizza_classeviva(alunno, **dati)
+
+
+def riassunto_classeviva(dati: dict[str, dict], risultati: list, oggi: date) -> dict[str, Any]:
+    """Cosa ha risposto ClasseViva: esito e numero di elementi per richiesta, e le voci
+    dell'agenda dei prossimi 14 giorni con il loro codice (AGHW = compiti, AGNT = annotazione…)."""
+    elenchi = {"voti": "grades", "agenda": "agenda", "assenze": "events", "lezioni": "lessons",
+               "bacheca": "items"}
+    esito: dict[str, Any] = {}
+    for (chiave, corpo), ris in zip(dati.items(), risultati):
+        if isinstance(ris, Exception):
+            esito[chiave] = f"errore: {ris}"
+        elif chiave == "note":
+            esito[chiave] = {k: len(v) for k, v in corpo.items() if isinstance(v, list)}
+        else:
+            esito[chiave] = len(corpo.get(elenchi[chiave]) or [])
+    fine = oggi + timedelta(days=14)
+    agenda = []
+    for e in (dati.get("agenda") or {}).get("agenda") or []:
+        giorno = a_data(e.get("evtDatetimeBegin"))
+        if giorno and oggi <= giorno <= fine:
+            agenda.append({"data": giorno.isoformat(), "codice": e.get("evtCode"),
+                           "materia": e.get("subjectDesc"), "testo": (e.get("notes") or "")[:120]})
+    return {"richieste": esito, "agenda_prossimi_14_giorni": agenda}
 
 
 def _scadenza(valore: Any) -> datetime:
@@ -210,11 +236,14 @@ def analizza_classeviva(alunno: Alunno, voti: dict | None = None, agenda: dict |
             continue
         uid = f"cv-ag:{e['evtId']}" if e.get("evtId") else None
         docente = (e.get("authorName") or "").strip().title()
+        materia = (e.get("subjectDesc") or "").strip()
         if e.get("evtCode") == "AGHW":
-            snap.compiti.append(Compito(data=giorno, materia=(e.get("subjectDesc") or "Compito").strip(),
+            snap.compiti.append(Compito(data=giorno, materia=materia or "Compito",
                                         testo=testo, docente=docente, uid=uid))
         else:
-            snap.promemoria.append(Promemoria(data=giorno, testo=testo, docente=docente, uid=uid))
+            # AGNT e gli altri codici: annotazioni del docente, dove di solito finiscono le verifiche
+            snap.promemoria.append(Promemoria(data=giorno, testo=testo, docente=docente, materia=materia,
+                                              verifica=e_verifica(testo), uid=uid))
 
     for a in (assenze or {}).get("events") or []:
         tipo = _TIPO_ASSENZA.get(a.get("evtCode", ""))

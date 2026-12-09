@@ -42,9 +42,19 @@ def _lista_compiti(compiti) -> list[dict[str, str]]:
              "testo": c.testo} for c in compiti]
 
 
-def _domani(d: DatiAlunno, c: Contesto):
+def _lista_promemoria(promemoria) -> list[dict[str, Any]]:
+    return [{"data": p.data.isoformat(), "data_ita": data_ita(p.data), "materia": p.materia,
+             "testo": p.testo, "docente": p.docente, "verifica": p.verifica} for p in promemoria]
+
+
+def _da_preparare(d: DatiAlunno, dal: date, al: date) -> int:
+    """Compiti più verifiche del periodo: quello che c'è da preparare."""
+    return len(d.compiti_tra(dal, al)) + len(d.verifiche_tra(dal, al))
+
+
+def _domani_periodo(c: Contesto) -> tuple[date, date]:
     giorno = c.oggi + timedelta(days=1)
-    return d.compiti_tra(giorno, giorno)
+    return giorno, giorno
 
 
 def _prossimi_periodo(c: Contesto) -> tuple[date, date]:
@@ -53,20 +63,32 @@ def _prossimi_periodo(c: Contesto) -> tuple[date, date]:
     return dal, dal + timedelta(days=c.giorni_prossimi - 1)
 
 
+def _attr_periodo(d: DatiAlunno, c: Contesto, dal: date, al: date) -> dict[str, Any]:
+    compiti = d.compiti_tra(dal, al)
+    promemoria = d.promemoria_tra(dal, al)
+    r = riepilogo_compiti(d.alunno.nome, compiti, dal, al, c.oggi, d.fatti, promemoria=promemoria)
+    return {"lista": _lista_compiti(compiti),
+            "verifiche": _lista_promemoria(p for p in promemoria if p.verifica),
+            "promemoria": _lista_promemoria(p for p in promemoria if not p.verifica),
+            "testo": r["testo"]}
+
+
+def _attr_oggi(d: DatiAlunno, c: Contesto) -> dict[str, Any]:
+    attr = _attr_periodo(d, c, c.oggi, c.oggi)
+    attr.pop("testo")
+    return attr
+
+
 def _attr_domani(d: DatiAlunno, c: Contesto) -> dict[str, Any]:
-    giorno = c.oggi + timedelta(days=1)
-    compiti = _domani(d, c)
-    r = riepilogo_compiti(d.alunno.nome, compiti, giorno, giorno, c.oggi, d.fatti)
+    giorno, _ = _domani_periodo(c)
     return {"data": giorno.isoformat(), "giorno_di_scuola": d.giorno_di_scuola(giorno),
-            "lista": _lista_compiti(compiti), "testo": r["testo"]}
+            **_attr_periodo(d, c, giorno, giorno)}
 
 
 def _attr_prossimi(d: DatiAlunno, c: Contesto) -> dict[str, Any]:
     dal, al = _prossimi_periodo(c)
-    compiti = d.compiti_tra(dal, al)
-    r = riepilogo_compiti(d.alunno.nome, compiti, dal, al, c.oggi, d.fatti)
     return {"giorni": c.giorni_prossimi, "da": dal.isoformat(), "a": al.isoformat(),
-            "lista": _lista_compiti(compiti), "testo": r["testo"]}
+            **_attr_periodo(d, c, dal, al)}
 
 
 def _ultimo_voto(d: DatiAlunno):
@@ -99,16 +121,15 @@ def _comunicazioni_nuove(d: DatiAlunno, c: Contesto):
 SENSORI: tuple[SchoolAssistantSensorDescription, ...] = (
     SchoolAssistantSensorDescription(
         key="compiti_oggi", state_class=SensorStateClass.MEASUREMENT,
-        valore=lambda d, c: len(d.compiti_tra(c.oggi, c.oggi)),
-        attributi=lambda d, c: {"lista": _lista_compiti(d.compiti_tra(c.oggi, c.oggi))},
+        valore=lambda d, c: _da_preparare(d, c.oggi, c.oggi), attributi=_attr_oggi,
     ),
     SchoolAssistantSensorDescription(
         key="compiti_domani", state_class=SensorStateClass.MEASUREMENT,
-        valore=lambda d, c: len(_domani(d, c)), attributi=_attr_domani,
+        valore=lambda d, c: _da_preparare(d, *_domani_periodo(c)), attributi=_attr_domani,
     ),
     SchoolAssistantSensorDescription(
         key="compiti_prossimi", state_class=SensorStateClass.MEASUREMENT,
-        valore=lambda d, c: len(d.compiti_tra(*_prossimi_periodo(c))), attributi=_attr_prossimi,
+        valore=lambda d, c: _da_preparare(d, *_prossimi_periodo(c)), attributi=_attr_prossimi,
     ),
     SchoolAssistantSensorDescription(
         key="media_voti", state_class=SensorStateClass.MEASUREMENT, suggested_display_precision=2,
@@ -234,8 +255,7 @@ class RegistroSensor(_Base):
                          "descrizione": x.descrizione} for x in d.assenze],
             "note": [{"data": x.data.isoformat(), "testo": x.testo, "docente": x.docente,
                       "categoria": x.categoria} for x in d.note[:20]],
-            "promemoria": [{"data": x.data.isoformat(), "testo": x.testo, "docente": x.docente}
-                           for x in d.promemoria if x.data >= c.oggi][:20],
+            "promemoria": _lista_promemoria([x for x in d.promemoria if x.data >= c.oggi][:20]),
             "lezioni": [{"data": x.data.isoformat(), "ora": x.ora, "materia": x.materia,
                          "argomento": x.argomento}
                         for x in sorted(d.lezioni, key=lambda l: (l.data, l.ora), reverse=True)
